@@ -1,0 +1,63 @@
+name: stumpbook
+description: "Timber sale guide and load-ticket checker for woodland owners."
+publish_to: 'none'
+homepage: https://github.com/lobojoel2003/Stumpbook
+repository: https://github.com/lobojoel2003/Stumpbook
+issue_tracker: https://github.com/lobojoel2003/Stumpbook/issues
+
+# Semantic version + build number. The build number is the Android
+# versionCode and iOS CFBundleVersion and must increase with every release.
+# See RELEASING.md.
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.3
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+  sqflite: ^2.4.7
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  provider: ^6.1.6
+  intl: ^0.20.3
+  maplibre_gl: ^0.28.1
+  geolocator: ^14.2.0
+  image_picker: ^1.2.4
+  google_mlkit_text_recognition: ^1.0.3
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  file_picker: ^13.6.3
+  csv: ^8.1.0
+  share_plus: ^13.3.1
+  uuid: ^4.7.0
+  package_info_plus: ^10.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.8
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+    - family: Fraunces
+      fonts:
+        - asset: assets/fonts/Fraunces-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Fraunces-Bold.ttf
+          weight: 700

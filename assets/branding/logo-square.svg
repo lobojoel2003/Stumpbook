@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Stumpbook</title>
+  <rect width="512" height="512" fill="#2E5E3E"/>
+  <circle cx="256" cy="256" r="172" fill="#7A5230"/>
+  <circle cx="256" cy="256" r="150" fill="#F3E3C3"/>
+  <g fill="none" stroke="#D9A441" stroke-width="11">
+    <circle cx="259" cy="253" r="120"/>
+    <circle cx="263" cy="249" r="89"/>
+    <circle cx="266" cy="246" r="58"/>
+  </g>
+  <circle cx="268" cy="244" r="14" fill="#7A5230"/>
+  <path d="M168 262 L230 324 L356 192" fill="none" stroke="#F3E3C3" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M168 262 L230 324 L356 192" fill="none" stroke="#2E5E3E" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
