@@ -1,0 +1,250 @@
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish, e.g. v1.0.0
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  prepare:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Match tag, pubspec and changelog
+        id: version
+        run: |
+          spec=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | tr -d '[:space:]')
+          version=${spec%%+*}
+          build=${spec##*+}
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match pubspec.yaml version $version"
+            exit 1
+          fi
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+          case "$version" in *-*) pre=true ;; *) pre=false ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+          echo "Releasing Stumpbook $version (build $build)" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: Format, analyze & test
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libsqlite3-dev
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test tool
+      - run: flutter analyze
+      - run: flutter test
+
+  android:
+    name: Android
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Configure signing
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "storeFile=$RUNNER_TEMP/release.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > android/key.properties
+            echo "key=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No release keystore secrets; signing with the public debug key (see RELEASING.md)."
+            echo "key=debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - run: flutter pub get
+
+      - name: Build per-ABI APKs
+        run: flutter build apk --release --split-per-abi
+
+      - name: Build universal APK
+        run: flutter build apk --release
+
+      - name: Build App Bundle
+        run: flutter build appbundle --release
+
+      - name: Collect files
+        run: |
+          mkdir -p dist
+          out=build/app/outputs
+          cp "$out/flutter-apk/app-arm64-v8a-release.apk"   "dist/stumpbook-$VERSION-android-arm64-v8a.apk"
+          cp "$out/flutter-apk/app-armeabi-v7a-release.apk" "dist/stumpbook-$VERSION-android-armeabi-v7a.apk"
+          cp "$out/flutter-apk/app-x86_64-release.apk"      "dist/stumpbook-$VERSION-android-x86_64.apk"
+          cp "$out/flutter-apk/app-release.apk"             "dist/stumpbook-$VERSION-android-universal.apk"
+          cp "$out/bundle/release/app-release.aab"          "dist/stumpbook-$VERSION-android.aab"
+          echo "${{ steps.signing.outputs.key }}" > dist/.signing
+          ls -l dist
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: dist-android
+          path: dist/
+          include-hidden-files: true
+
+  ios:
+    name: iOS (unsigned)
+    needs: [prepare, test]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build iOS app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p dist Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry "dist/stumpbook-$VERSION-ios-unsigned.ipa" Payload
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: dist-ios
+          path: dist/
+
+  publish:
+    name: Publish release
+    needs: [prepare, android, ios]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          signing=$(cat .signing 2>/dev/null || echo debug)
+          rm -f .signing
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          echo "$signing" > "$RUNNER_TEMP/signing"
+
+      - name: Release notes
+        run: |
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "## Download"
+            echo
+            echo "| File | For |"
+            echo "|---|---|"
+            echo "| \`stumpbook-$VERSION-android-arm64-v8a.apk\` | Most Android phones from the last several years |"
+            echo "| \`stumpbook-$VERSION-android-armeabi-v7a.apk\` | Older 32-bit Android phones |"
+            echo "| \`stumpbook-$VERSION-android-x86_64.apk\` | Android emulators and Chromebooks |"
+            echo "| \`stumpbook-$VERSION-android-universal.apk\` | Any Android phone (larger download) |"
+            echo "| \`stumpbook-$VERSION-android.aab\` | Google Play upload |"
+            echo "| \`stumpbook-$VERSION-ios-unsigned.ipa\` | iOS sideloading; must be signed before install |"
+            echo
+            echo "Requires Android 7.0+ or iOS 15.5+. Verify downloads against \`SHA256SUMS.txt\`."
+            if [ "$(cat "$RUNNER_TEMP/signing")" = "debug" ]; then
+              echo
+              echo "> **Note:** these APKs are signed with Stumpbook's public development key, so they install and update over each other, but the key is not secret. See [RELEASING.md](https://github.com/${{ github.repository }}/blob/main/RELEASING.md) to sign releases with your own key."
+            fi
+          } >> notes.md
+          cat notes.md
+
+      - name: Create or update the GitHub release
+        run: |
+          flags=()
+          [ "$PRERELEASE" = "true" ] && flags+=(--prerelease)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Stumpbook $VERSION" --notes-file notes.md "${flags[@]}"
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "Stumpbook $VERSION" --notes-file notes.md "${flags[@]}"
+          fi

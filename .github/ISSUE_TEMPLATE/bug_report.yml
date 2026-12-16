@@ -1,0 +1,30 @@
+name: Bug report
+description: Something doesn't work or gives a wrong number
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Stumpbook version
+      description: Menu → About Stumpbook
+      placeholder: 1.0.0 (1)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and OS version
+      placeholder: Pixel 8, Android 16
+  - type: textarea
+    id: ticket
+    attributes:
+      label: Ticket text or cruise file (optional)
+      description: For a misread ticket, paste the "Text read from the photo". Remove anything private first.
+      render: text

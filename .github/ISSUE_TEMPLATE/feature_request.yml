@@ -1,0 +1,18 @@
+name: Feature request
+description: An idea that would help woodland owners
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Stumpbook to do?
+  - type: input
+    id: state
+    attributes:
+      label: Your state (if it matters)
