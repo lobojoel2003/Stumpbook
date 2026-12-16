@@ -185,6 +185,9 @@ jobs:
   publish:
     name: Publish release
     needs: [prepare, android, ios]
+    # Publish the Android files even if no macOS runner was available for iOS;
+    # re-running the failed iOS job later adds its file to the same release.
+    if: always() && needs.prepare.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -229,7 +232,9 @@ jobs:
             echo "| \`stumpbook-$VERSION-android-x86_64.apk\` | Android emulators and Chromebooks |"
             echo "| \`stumpbook-$VERSION-android-universal.apk\` | Any Android phone (larger download) |"
             echo "| \`stumpbook-$VERSION-android.aab\` | Google Play upload |"
-            echo "| \`stumpbook-$VERSION-ios-unsigned.ipa\` | iOS sideloading; must be signed before install |"
+            if ls dist/*-ios-unsigned.ipa >/dev/null 2>&1; then
+              echo "| \`stumpbook-$VERSION-ios-unsigned.ipa\` | iOS sideloading; must be signed before install |"
+            fi
             echo
             echo "Requires Android 7.0+ or iOS 15.5+. Verify downloads against \`SHA256SUMS.txt\`."
             if [ "$(cat "$RUNNER_TEMP/signing")" = "debug" ]; then
